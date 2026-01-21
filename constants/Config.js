@@ -6,8 +6,8 @@
 
 export const Config = {
   // Supabase Configuration
-  SUPABASE_URL: 'https://btvaqqtvxmxznnnooakh.supabase.co',
-  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ0dmFxcXR2eG14em5ubm9vYWtoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgzNTMyNzcsImV4cCI6MjA4MzkyOTI3N30.ZxKEOFftlaTUQeYS5VjCHeLOYfhglybLXNhbulmvNoM', // Replace with actual key
+  SUPABASE_URL: 'https://idhxxrtwyporboigrtmz.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlkaHh4cnR3eXBvcmJvaWdydG16Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg2OTY5MDcsImV4cCI6MjA4NDI3MjkwN30.oCYa6jTwAjnJsqM0A6jd_WwtX2eLlJ1hZ7cZw3QYgDQ', // Replace with actual key
   
   // Google OAuth Configuration
   GOOGLE_WEB_CLIENT_ID: 'adept-shade-484307-t4', // Replace with actual ID

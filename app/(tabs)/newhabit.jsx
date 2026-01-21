@@ -1,7 +1,7 @@
 // New Habit Screen with Theme Support
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -16,6 +16,7 @@ import {
 import { habitColors } from '../../constants/Colors';
 import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
+import { formatFrequencySummary, parseFrequency, serializeFrequency } from '../../utils/frequency';
 
 const UNITS = [
   { id: 'min', label: 'Minutes' },
@@ -29,14 +30,13 @@ const UNITS = [
 const ICONS = ['🏋️', '📖', '🧘', '💧', '😴', '📚', '🚶', '✍️', '💻', '🎨', '🎵', '🍎', '💊', '🧹', '📱'];
 
 const FREQUENCIES = [
-  { id: 'daily', label: 'Daily' },
-  { id: 'weekdays', label: 'Weekdays' },
-  { id: 'weekends', label: 'Weekends' },
+  { id: 'daily', label: 'Everyday' },
   { id: 'custom', label: 'Custom' },
 ];
 
 export default function NewHabitScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams();
   const { colors } = useTheme();
   const { addHabit } = useApp();
   const [name, setName] = useState('');
@@ -44,8 +44,36 @@ export default function NewHabitScreen() {
   const [unit, setUnit] = useState('min');
   const [goal, setGoal] = useState('30');
   const [frequency, setFrequency] = useState('daily');
+  const [customFrequency, setCustomFrequency] = useState(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showUnitPicker, setShowUnitPicker] = useState(false);
+
+  useEffect(() => {
+    if (!params?.customFrequency) return;
+    const value = Array.isArray(params.customFrequency)
+      ? params.customFrequency[0]
+      : params.customFrequency;
+    const parsed = parseFrequency(value);
+    if (parsed.type === 'custom') {
+      setCustomFrequency(parsed);
+      setFrequency('custom');
+    }
+  }, [params?.customFrequency]);
+
+  const handleFrequencyPress = (id) => {
+    if (id === 'custom') {
+      setFrequency('custom');
+      router.push({
+        pathname: '/custom-frequency',
+        params: {
+          initial: customFrequency ? JSON.stringify(customFrequency) : '',
+        },
+      });
+      return;
+    }
+
+    setFrequency('daily');
+  };
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -53,12 +81,21 @@ export default function NewHabitScreen() {
       return;
     }
 
+    if (frequency === 'custom' && !customFrequency) {
+      Alert.alert('Error', 'Please set a custom schedule');
+      return;
+    }
+
+    const normalizedFrequency = frequency === 'custom'
+      ? serializeFrequency(customFrequency)
+      : 'daily';
+
     await addHabit({
       name: name.trim(),
       icon,
       unit,
       goal: parseInt(goal) || 1,
-      frequency,
+      frequency: normalizedFrequency,
       color: habitColors[Math.floor(Math.random() * habitColors.length)],
     });
 
@@ -148,12 +185,24 @@ export default function NewHabitScreen() {
                   { backgroundColor: colors.surface, borderColor: colors.border },
                   frequency === f.id && { backgroundColor: colors.primary, borderColor: colors.primary },
                 ]}
-                onPress={() => setFrequency(f.id)}
+                onPress={() => handleFrequencyPress(f.id)}
               >
                 <Text style={[styles.frequencyText, { color: colors.textSecondary }, frequency === f.id && { color: colors.background, fontWeight: '500' }]}>{f.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
+          {frequency === 'custom' && (
+            <View style={styles.customSummary}>
+              <Text style={[styles.customSummaryText, { color: colors.textSecondary }]}>
+                {customFrequency ? formatFrequencySummary(customFrequency) : 'Set your custom schedule'}
+              </Text>
+              <TouchableOpacity onPress={() => handleFrequencyPress('custom')}>
+                <Text style={[styles.customSummaryAction, { color: colors.primary }]}>
+                  {customFrequency ? 'Edit' : 'Set'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -190,6 +239,9 @@ const styles = StyleSheet.create({
   frequencyContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   frequencyOption: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1 },
   frequencyText: { fontSize: 14 },
+  customSummary: { marginTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  customSummaryText: { fontSize: 13, flex: 1, paddingRight: 10 },
+  customSummaryAction: { fontSize: 13, fontWeight: '600' },
   footer: { paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 30 },
   saveButton: { borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
   saveText: { fontSize: 16, fontWeight: '600' },

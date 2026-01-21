@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Habits.com",
-    "slug": "Habits.com",
+    "slug": "habits-com",
     "scheme": "habitsapp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.aliensjournal.habitscom"
     },
     "web": {
       "output": "static",
@@ -39,11 +40,18 @@
           }
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "580e3b93-f61f-4d9d-bca0-e6a8fec8e6f2"
+      }
     }
   }
 }

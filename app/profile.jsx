@@ -1,5 +1,6 @@
 // Editable Profile Screen with Avatar Customization
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -15,28 +16,32 @@ import {
   View,
 } from 'react-native';
 import ProgressBar from '../components/ProgressBar';
+import awards from '../constants/Awards';
+import { Config } from '../constants/Config';
 import { getLeagueByPoints, getLevelInLeague, getTotalLevel } from '../constants/Leagues';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { supabase } from '../lib/supabase';
 
 const AVATAR_ICONS = ['😊', '😎', '🤓', '😇', '🥳', '🤩', '😍', '🥰', '😋', '😜', '🤗', '🤠', '🥷', '👨‍💻', '👩‍💻', '🧑‍🎨', '🧑‍🚀', '🦸', '🦹', '🧙'];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { user, habits, logs, updateUser } = useApp();
+  const { user, habits, logs, updateUser, deleteHabit } = useApp();
   const [isEditing, setIsEditing] = useState(false);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+  const [showAwardsModal, setShowAwardsModal] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   
   // Editable fields
   const [editName, setEditName] = useState(user?.name || '');
   const [editEmail, setEditEmail] = useState(user?.email || '');
-  const [editBio, setEditBio] = useState(user?.bio || '');
-  
-  // Avatar state
-  const [avatarType, setAvatarType] = useState(user?.avatar_type || 'icon'); // 'icon' or 'image'
+  const [avatarType, setAvatarType] = useState(user?.avatar_type || 'icon');
   const [avatarValue, setAvatarValue] = useState(user?.avatar_value || '😊');
-
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedHabits, setSelectedHabits] = useState(new Set());
+  
   const points = user?.points || 0;
   const league = getLeagueByPoints(points);
   const level = getLevelInLeague(points);
@@ -44,8 +49,78 @@ export default function ProfileScreen() {
 
   // Calculate stats
   const totalCompletions = Object.values(logs).reduce((sum, dayLogs) => {
-    return sum + Object.values(dayLogs).filter(Boolean).length;
+    return sum + Object.values(dayLogs).filter((log) => log?.completed).length;
   }, 0);
+  const isAwardUnlocked = (award) => {
+    const { type, value } = award.criteria || {};
+    if (!type) return false;
+    if (type === 'league_level') {
+      const leagueId = award.criteria?.leagueId || 0;
+      const levelTarget = award.criteria?.level || 1;
+      const currentLeagueId = league?.id || 0;
+      const currentLevel = level || 1;
+      if (currentLeagueId > leagueId) return true;
+      if (currentLeagueId < leagueId) return false;
+      return currentLevel >= levelTarget;
+    }
+    return false;
+  };
+
+  const toggleHabitSelection = (habitId) => {
+    setSelectedHabits((prev) => {
+      const next = new Set(prev);
+      if (next.has(habitId)) {
+        next.delete(habitId);
+      } else {
+        next.add(habitId);
+      }
+      return next;
+    });
+  };
+
+  const enterSelectionMode = (habitId) => {
+    setSelectionMode(true);
+    setSelectedHabits(new Set([habitId]));
+  };
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedHabits(new Set());
+  };
+
+  const handleSelectAllHabits = () => {
+    if (selectedHabits.size === habits.length) {
+      setSelectedHabits(new Set());
+    } else {
+      setSelectedHabits(new Set(habits.map((habit) => habit.id)));
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedHabits.size === 0) {
+      Alert.alert('Select habits', 'Choose at least one habit to delete.');
+      return;
+    }
+
+    Alert.alert(
+      'Delete Habits',
+      `Delete ${selectedHabits.size} habit${selectedHabits.size === 1 ? '' : 's'}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const ids = Array.from(selectedHabits);
+            for (const id of ids) {
+              await deleteHabit(id);
+            }
+            exitSelectionMode();
+          },
+        },
+      ]
+    );
+  };
 
   const joinDate = user?.created_at 
     ? new Date(user.created_at).toLocaleDateString('en-US', { 
@@ -63,7 +138,8 @@ export default function ProfileScreen() {
       // Enter edit mode
       setEditName(user?.name || '');
       setEditEmail(user?.email || '');
-      setEditBio(user?.bio || '');
+      setAvatarType(user?.avatar_type || 'icon');
+      setAvatarValue(user?.avatar_value || '😊');
       setIsEditing(true);
     }
   };
@@ -73,7 +149,6 @@ export default function ProfileScreen() {
       await updateUser({
         name: editName.trim(),
         email: editEmail.trim(),
-        bio: editBio.trim(),
         avatar_type: avatarType,
         avatar_value: avatarValue,
       });
@@ -88,7 +163,6 @@ export default function ProfileScreen() {
   const handleCancel = () => {
     setEditName(user?.name || '');
     setEditEmail(user?.email || '');
-    setEditBio(user?.bio || '');
     setAvatarType(user?.avatar_type || 'icon');
     setAvatarValue(user?.avatar_value || '😊');
     setIsEditing(false);
@@ -97,28 +171,129 @@ export default function ProfileScreen() {
   const handleImagePick = async () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      
-      if (status !== 'granted') {
+
+      if (status !== 'granted' && status !== 'limited') {
         Alert.alert('Permission needed', 'Please grant permission to access photos');
         return;
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.5,
+        quality: 0.6,
       });
 
       if (!result.canceled && result.assets[0]) {
+        setIsUploadingAvatar(true);
+        const asset = result.assets[0];
+        const publicUrl = await uploadAvatar({
+          uri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          fileName: asset.fileName || null,
+        });
         setAvatarType('image');
-        setAvatarValue(result.assets[0].uri);
+        setAvatarValue(publicUrl);
         setShowAvatarPicker(false);
       }
     } catch (error) {
       console.error('Error picking image:', error);
       Alert.alert('Error', 'Failed to pick image');
+    } finally {
+      setIsUploadingAvatar(false);
     }
+  };
+
+  const handleCameraPick = async () => {
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+
+      if (status !== 'granted' && status !== 'limited') {
+        Alert.alert('Permission needed', 'Please grant permission to access camera');
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.6,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setIsUploadingAvatar(true);
+        const asset = result.assets[0];
+        const publicUrl = await uploadAvatar({
+          uri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          fileName: asset.fileName || null,
+        });
+        setAvatarType('image');
+        setAvatarValue(publicUrl);
+        setShowAvatarPicker(false);
+      }
+    } catch (error) {
+      console.error('Error taking photo:', error);
+      Alert.alert('Error', 'Failed to take photo');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const uploadAvatar = async ({ uri, mimeType, fileName }) => {
+    if (!user?.id) throw new Error('No user available');
+
+    const nameSource = fileName || uri;
+    const extension = nameSource.split('.').pop()?.split('?')[0];
+    const safeExtension = extension && extension.length <= 5 ? extension : 'jpg';
+    const filePath = `${user.id}/avatar-${Date.now()}.${safeExtension}`;
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) throw new Error('No auth session found');
+
+    const uploadUrl = `${Config.SUPABASE_URL}/storage/v1/object/avatars/${filePath}`;
+    const uploadType = FileSystem.FileSystemUploadType?.BINARY_CONTENT
+      || FileSystem.UploadType?.BINARY_CONTENT;
+
+    if (uploadType) {
+      const result = await FileSystem.uploadAsync(uploadUrl, uri, {
+        httpMethod: 'POST',
+        uploadType,
+        headers: {
+          apikey: Config.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': mimeType || 'image/jpeg',
+          'x-upsert': 'true',
+        },
+      });
+
+      if (result.status < 200 || result.status >= 300) {
+        throw new Error(`Upload failed with status ${result.status}`);
+      }
+    } else {
+      const formData = new FormData();
+      formData.append('file', {
+        uri,
+        name: `avatar-${Date.now()}.${safeExtension}`,
+        type: mimeType || 'image/jpeg',
+      });
+
+      const response = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          apikey: Config.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${accessToken}`,
+          'x-upsert': 'true',
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Upload failed with status ${response.status}`);
+      }
+    }
+
+    const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    return data?.publicUrl || '';
   };
 
   const handleIconSelect = (icon) => {
@@ -127,16 +302,24 @@ export default function ProfileScreen() {
     setShowAvatarPicker(false);
   };
 
+  const getAvatarDisplay = () => {
+    if (isEditing) {
+      return { type: avatarType, value: avatarValue };
+    }
+    return { type: user?.avatar_type, value: user?.avatar_value };
+  };
+
   const renderAvatar = () => {
-    if (avatarType === 'image' && avatarValue) {
+    const avatar = getAvatarDisplay();
+    if (avatar.type === 'image' && avatar.value) {
       return (
         <Image 
-          source={{ uri: avatarValue }} 
+          source={{ uri: avatar.value }} 
           style={styles.avatarImage}
         />
       );
-    } else if (avatarType === 'icon' && avatarValue) {
-      return <Text style={styles.avatarIcon}>{avatarValue}</Text>;
+    } else if (avatar.type === 'icon' && avatar.value) {
+      return <Text style={styles.avatarIcon}>{avatar.value}</Text>;
     } else {
       return <Ionicons name="person" size={40} color={colors.textSecondary} />;
     }
@@ -174,6 +357,9 @@ export default function ProfileScreen() {
               </View>
             )}
           </TouchableOpacity>
+          {isUploadingAvatar && (
+            <Text style={[styles.uploadingText, { color: colors.textMuted }]}>Uploading...</Text>
+          )}
 
           {isEditing ? (
             <View style={styles.editFields}>
@@ -200,19 +386,6 @@ export default function ProfileScreen() {
                 placeholderTextColor={colors.textMuted}
                 keyboardType="email-address"
               />
-              <TextInput
-                style={[styles.bioInput, { 
-                  color: colors.textSecondary, 
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                }]}
-                value={editBio}
-                onChangeText={setEditBio}
-                placeholder="Bio (optional)"
-                placeholderTextColor={colors.textMuted}
-                multiline
-                numberOfLines={2}
-              />
               <TouchableOpacity 
                 style={[styles.cancelButton, { backgroundColor: colors.surfaceLight }]}
                 onPress={handleCancel}
@@ -224,9 +397,6 @@ export default function ProfileScreen() {
             <>
               <Text style={[styles.userName, { color: colors.textPrimary }]}>{user?.name || 'User'}</Text>
               <Text style={[styles.userEmail, { color: colors.textSecondary }]}>{user?.email || ''}</Text>
-              {user?.bio && (
-                <Text style={[styles.userBio, { color: colors.textSecondary }]}>{user.bio}</Text>
-              )}
               <Text style={[styles.joinDate, { color: colors.textMuted }]}>Joined {joinDate}</Text>
             </>
           )}
@@ -276,14 +446,66 @@ export default function ProfileScreen() {
 
         {/* Current Habits */}
         <View style={styles.habitsSection}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Your Habits</Text>
+          <View style={styles.habitsHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Your Habits</Text>
+            {selectionMode ? (
+              <View style={styles.habitsActions}>
+                <TouchableOpacity style={styles.selectAllAction} onPress={handleSelectAllHabits}>
+                  <View style={[
+                    styles.selectAllCircle,
+                    { borderColor: colors.primary },
+                    selectedHabits.size === habits.length && { backgroundColor: colors.primary },
+                  ]}>
+                    {selectedHabits.size === habits.length && (
+                      <Ionicons name="checkmark" size={12} color={colors.background} />
+                    )}
+                  </View>
+                  <Text style={[styles.actionText, { color: colors.primary }]}>All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleDeleteSelected}>
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={exitSelectionMode}>
+                  <Ionicons name="close" size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
           <View style={[styles.habitsList, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             {habits.map((habit) => (
-              <View key={habit.id} style={[styles.habitItem, { borderBottomColor: colors.border }]}>
-                <Text style={styles.habitIcon}>{habit.icon}</Text>
-                <Text style={[styles.habitName, { color: colors.textPrimary }]}>{habit.name}</Text>
+              <TouchableOpacity
+                key={habit.id}
+                style={[styles.habitItem, { borderBottomColor: colors.border }]}
+                onPress={() => {
+                  if (selectionMode) {
+                    toggleHabitSelection(habit.id);
+                  } else {
+                    router.push(`/habit/${habit.id}`);
+                  }
+                }}
+                onLongPress={() => enterSelectionMode(habit.id)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.habitLeft}>
+                  {selectionMode && (
+                    <View style={[
+                      styles.selectCircle,
+                      { borderColor: colors.border },
+                      selectedHabits.has(habit.id) && { backgroundColor: colors.primary, borderColor: colors.primary },
+                    ]}>
+                      {selectedHabits.has(habit.id) && (
+                        <Ionicons name="checkmark" size={14} color={colors.background} />
+                      )}
+                    </View>
+                  )}
+                  <Text style={styles.habitIcon}>{habit.icon}</Text>
+                  <Text style={[styles.habitName, { color: colors.textPrimary }]}>{habit.name}</Text>
+                </View>
                 <Text style={[styles.habitGoal, { color: colors.textSecondary }]}>{habit.goal} {habit.unit}</Text>
-              </View>
+                {!selectionMode && (
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} style={styles.habitChevron} />
+                )}
+              </TouchableOpacity>
             ))}
             {habits.length === 0 && (
               <Text style={[styles.noHabits, { color: colors.textMuted }]}>No habits yet</Text>
@@ -295,7 +517,7 @@ export default function ProfileScreen() {
         <View style={styles.awardsSection}>
           <View style={styles.awardsHeader}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Awards</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowAwardsModal(true)}>
               <Text style={[styles.viewAll, { color: colors.primary }]}>View All</Text>
             </TouchableOpacity>
           </View>
@@ -304,26 +526,27 @@ export default function ProfileScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.awardsList}
           >
-            <View style={[styles.awardCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={styles.awardIcon}>🌱</Text>
-              <Text style={[styles.awardName, { color: colors.textSecondary }]}>First Step</Text>
-            </View>
-            {totalCompletions >= 7 && (
-              <View style={[styles.awardCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={styles.awardIcon}>🔥</Text>
-                <Text style={[styles.awardName, { color: colors.textSecondary }]}>Week Warrior</Text>
-              </View>
-            )}
-            {habits.length >= 3 && (
-              <View style={[styles.awardCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={styles.awardIcon}>🎯</Text>
-                <Text style={[styles.awardName, { color: colors.textSecondary }]}>Habit Builder</Text>
-              </View>
-            )}
-            <View style={[styles.awardCard, styles.awardLocked, { backgroundColor: colors.surfaceLight, borderColor: colors.border }]}>
-              <Ionicons name="lock-closed" size={24} color={colors.textMuted} />
-              <Text style={[styles.awardNameLocked, { color: colors.textMuted }]}>???</Text>
-            </View>
+            {awards.map((award) => {
+              const unlocked = isAwardUnlocked(award);
+              return (
+                <View
+                  key={award.id}
+                  style={[
+                    styles.awardCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                    !unlocked && styles.awardLockedCard,
+                  ]}
+                >
+                  <Text style={styles.awardIcon}>{award.icon}</Text>
+                  <Text style={[styles.awardName, { color: colors.textSecondary }]}>{award.name}</Text>
+                  {!unlocked && (
+                    <View style={styles.awardLockOverlay}>
+                      <Ionicons name="lock-closed" size={22} color={colors.textMuted} />
+                    </View>
+                  )}
+                </View>
+              );
+            })}
           </ScrollView>
         </View>
       </ScrollView>
@@ -344,7 +567,6 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Upload Photo Button */}
             <TouchableOpacity
               style={[styles.uploadButton, { backgroundColor: colors.primary }]}
               onPress={handleImagePick}
@@ -355,7 +577,16 @@ export default function ProfileScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* Icon Grid */}
+            <TouchableOpacity
+              style={[styles.uploadButton, { backgroundColor: colors.surfaceLight }]}
+              onPress={handleCameraPick}
+            >
+              <Ionicons name="camera" size={24} color={colors.textPrimary} />
+              <Text style={[styles.uploadText, { color: colors.textPrimary }]}>
+                Take a Photo
+              </Text>
+            </TouchableOpacity>
+
             <Text style={[styles.orText, { color: colors.textMuted }]}>OR CHOOSE AN ICON</Text>
             <ScrollView style={styles.iconGrid} showsVerticalScrollIndicator={false}>
               <View style={styles.iconGridContent}>
@@ -376,6 +607,50 @@ export default function ProfileScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={showAwardsModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAwardsModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.awardsModal, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>All Awards</Text>
+              <TouchableOpacity onPress={() => setShowAwardsModal(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {awards.map((award) => {
+                const unlocked = isAwardUnlocked(award);
+                return (
+                  <View
+                    key={award.id}
+                    style={[
+                      styles.awardRow,
+                      { borderBottomColor: colors.border },
+                      !unlocked && styles.awardLockedRow,
+                    ]}
+                  >
+                    <View style={styles.awardRowLeft}>
+                      <Text style={styles.awardRowIcon}>{award.icon}</Text>
+                      <View>
+                        <Text style={[styles.awardRowName, { color: colors.textPrimary }]}>{award.name}</Text>
+                        <Text style={[styles.awardRowDesc, { color: colors.textSecondary }]}>{award.description}</Text>
+                      </View>
+                    </View>
+                    {!unlocked && (
+                      <Ionicons name="lock-closed" size={18} color={colors.textMuted} />
+                    )}
+                  </View>
+                );
+              })}
             </ScrollView>
           </View>
         </View>
@@ -437,6 +712,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  uploadingText: {
+    fontSize: 12,
+    marginBottom: 8,
+  },
   userName: {
     fontSize: 24,
     fontWeight: '700',
@@ -445,13 +724,6 @@ const styles = StyleSheet.create({
   userEmail: {
     fontSize: 14,
     marginBottom: 4,
-  },
-  userBio: {
-    fontSize: 14,
-    textAlign: 'center',
-    marginBottom: 8,
-    marginTop: 8,
-    paddingHorizontal: 20,
   },
   joinDate: {
     fontSize: 13,
@@ -476,15 +748,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 12,
     borderWidth: 1,
-  },
-  bioInput: {
-    fontSize: 14,
-    textAlign: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    minHeight: 60,
   },
   cancelButton: {
     paddingVertical: 10,
@@ -557,6 +820,34 @@ const styles = StyleSheet.create({
   habitsSection: {
     marginBottom: 24,
   },
+  habitsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  habitsActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  actionText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  selectAllAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  selectAllCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   habitsList: {
     borderRadius: 16,
     borderWidth: 1,
@@ -569,16 +860,32 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
   },
+  habitLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  selectCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
   habitIcon: {
     fontSize: 24,
     marginRight: 12,
   },
   habitName: {
-    flex: 1,
     fontSize: 16,
   },
   habitGoal: {
     fontSize: 14,
+  },
+  habitChevron: {
+    marginLeft: 8,
   },
   noHabits: {
     textAlign: 'center',
@@ -608,7 +915,17 @@ const styles = StyleSheet.create({
     marginRight: 12,
     borderWidth: 1,
   },
-  awardLocked: {},
+  awardLockedCard: {
+    opacity: 0.45,
+  },
+  awardLockOverlay: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: 'rgba(0,0,0,0.15)',
+    borderRadius: 10,
+    padding: 4,
+  },
   awardIcon: {
     fontSize: 32,
     marginBottom: 8,
@@ -619,6 +936,41 @@ const styles = StyleSheet.create({
   },
   awardNameLocked: {
     fontSize: 11,
+  },
+  awardsModal: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 30,
+    maxHeight: '80%',
+  },
+  awardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  awardRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 12,
+  },
+  awardRowIcon: {
+    fontSize: 26,
+    marginRight: 12,
+  },
+  awardRowName: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  awardRowDesc: {
+    fontSize: 12,
+  },
+  awardLockedRow: {
+    opacity: 0.5,
   },
   modalOverlay: {
     flex: 1,

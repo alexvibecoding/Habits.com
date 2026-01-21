@@ -16,7 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Config from '../constants/Config';
+import AppConfig from '../constants/Config';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../lib/supabase';
@@ -38,9 +38,9 @@ export default function SignInScreen() {
 
   // Google Auth Setup
   const [request, response, promptAsync] = Google.useAuthRequest({
-    webClientId: Config.GOOGLE_WEB_CLIENT_ID,
-    androidClientId: Config.GOOGLE_ANDROID_CLIENT_ID,
-    iosClientId: Config.GOOGLE_IOS_CLIENT_ID,
+    webClientId: AppConfig.GOOGLE_WEB_CLIENT_ID,
+    androidClientId: AppConfig.GOOGLE_ANDROID_CLIENT_ID,
+    iosClientId: AppConfig.GOOGLE_IOS_CLIENT_ID,
   });
 
   // Handle Google Sign In Response
@@ -58,14 +58,14 @@ export default function SignInScreen() {
     try {
       setIsGoogleLoading(true);
       
-      const { data, error } = await supabase.auth.signInWithIdToken({
+      const { error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
         token: accessToken,
       });
 
       if (error) {
         // Fallback to OAuth flow
-        const { data: data2, error: error2 } = await supabase.auth.signInWithOAuth({
+        const { error: error2 } = await supabase.auth.signInWithOAuth({
           provider: 'google',
         });
         
@@ -89,11 +89,6 @@ export default function SignInScreen() {
     try {
       if (isSignUp) {
         await signUp(email.trim(), password);
-        Alert.alert(
-          'Check your email', 
-          'We sent you a confirmation link. Please verify your email then sign in.',
-          [{ text: 'OK' }]
-        );
         setIsSignUp(false);
       } else {
         await signIn(email.trim(), password);
@@ -114,11 +109,11 @@ export default function SignInScreen() {
         router.replace('/onboarding');
       }
     }
-  }, [isAuthenticated, onboardingComplete]);
+  }, [isAuthenticated, onboardingComplete, router]);
 
   const handleGoogleSignIn = async () => {
     // Check if Google OAuth is configured
-    if (Config.GOOGLE_WEB_CLIENT_ID === 'YOUR_GOOGLE_WEB_CLIENT_ID_HERE') {
+    if (AppConfig.GOOGLE_WEB_CLIENT_ID === 'YOUR_GOOGLE_WEB_CLIENT_ID_HERE') {
       Alert.alert(
         'Configuration Required',
         'Google Sign In is not configured. Please add your Google Client IDs in constants/Config.js'

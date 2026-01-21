@@ -1,7 +1,7 @@
 // app/index.jsx - Welcome Screen
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import { useApp } from '../context/AppContext';
@@ -10,8 +10,8 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { isAuthenticated, onboardingComplete, isLoading } = useApp();
-  const fadeAnim = new Animated.Value(0);
-  const slideAnim = new Animated.Value(30);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
 
   useEffect(() => {
     Animated.parallel([
@@ -26,7 +26,7 @@ export default function WelcomeScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, []);
+  }, [fadeAnim, slideAnim]);
 
   useEffect(() => {
     if (!isLoading) {
@@ -36,7 +36,7 @@ export default function WelcomeScreen() {
         router.replace('/onboarding');
       }
     }
-  }, [isLoading, isAuthenticated, onboardingComplete]);
+  }, [isLoading, isAuthenticated, onboardingComplete, router]);
 
   const handleGetStarted = () => {
     router.push('/signin');

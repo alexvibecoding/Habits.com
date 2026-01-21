@@ -1,14 +1,19 @@
 // Focus Timer Screen - Compact No-Scroll Version
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import * as Notifications from 'expo-notifications';
+import { useNavigation } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
+  Easing,
   Modal,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  Vibration,
 } from 'react-native';
 import Timer from '../../components/Timer';
 import { useApp } from '../../context/AppContext';
@@ -16,20 +21,24 @@ import { useTheme } from '../../context/ThemeContext';
 
 export default function FocusScreen() {
   const { colors } = useTheme();
-  const { habits, user, updateUserPoints, addHabitProgress } = useApp();
+  const navigation = useNavigation();
+  const { habits, user, updateUserPoints, addHabitProgress, getHabitProgress } = useApp();
   const [selectedHabit, setSelectedHabit] = useState(null);
-  const [timerDuration, setTimerDuration] = useState(25);
-  const [restDuration, setRestDuration] = useState(5);
+  const timerDuration = 25;
+  const restDuration = 5;
   const [showHabitSelector, setShowHabitSelector] = useState(false);
   const [isRestMode, setIsRestMode] = useState(false);
+  const [isTimerLocked, setIsTimerLocked] = useState(false);
+  const [hideExtras, setHideExtras] = useState(false);
+  const lockUiAnim = useRef(new Animated.Value(0)).current;
 
   // General habit option
-  const generalHabit = {
+  const generalHabit = useMemo(() => ({
     id: 'general',
     name: 'General',
     icon: '⚡',
     color: colors.primary,
-  };
+  }), [colors.primary]);
 
   // Combine general with user habits
   const allHabits = [generalHabit, ...habits];
@@ -38,7 +47,46 @@ export default function FocusScreen() {
     if (!selectedHabit) {
       setSelectedHabit(generalHabit);
     }
-  }, []);
+  }, [generalHabit, selectedHabit]);
+
+  useEffect(() => {
+    if (isTimerLocked) {
+      setShowHabitSelector(false);
+      Animated.timing(lockUiAnim, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished && isTimerLocked) {
+          setHideExtras(true);
+        }
+      });
+    } else {
+      setHideExtras(false);
+      Animated.timing(lockUiAnim, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [isTimerLocked, lockUiAnim]);
+
+  useEffect(() => {
+    const tabBarStyle = isTimerLocked
+      ? { display: 'none' }
+      : {
+          backgroundColor: colors.tabBar,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+          paddingTop: 8,
+          paddingBottom: 8,
+          height: 70,
+        };
+
+    navigation.setOptions({ tabBarStyle });
+  }, [colors, isTimerLocked, navigation]);
 
   const handleTimerComplete = async (minutes, isRest) => {
     if (isRest) {
@@ -47,36 +95,60 @@ export default function FocusScreen() {
       return;
     }
 
+    Vibration.vibrate([0, 500, 200, 500]);
+    try {
+      const permissions = await Notifications.getPermissionsAsync();
+      if (permissions.status === 'granted') {
+        await Notifications.presentNotificationAsync({
+          title: 'Focus complete',
+          body: 'Time is up. Great work!',
+          sound: true,
+        });
+      }
+    } catch (_error) {
+      console.error('Timer notification error:', _error);
+    }
+
     // Work session completed
     const pointsToAward = Math.floor(minutes / 25) * 5;
     if (pointsToAward > 0 && user) {
       await updateUserPoints(user.id, user.points + pointsToAward);
     }
 
-    // Add progress to the selected habit (if not General)
     if (selectedHabit && selectedHabit.id !== 'general') {
-      const progressToAdd = convertToHabitUnit(minutes, selectedHabit.unit);
-      const result = await addHabitProgress(
-        selectedHabit.id, 
-        progressToAdd, 
-        selectedHabit.goal
-      );
+      Alert.alert(
+        'Complete Habit?',
+        `Mark "${selectedHabit.name}" as completed?`,
+        [
+          { text: 'Not yet', style: 'cancel' },
+          {
+            text: 'Yes',
+            onPress: async () => {
+              const progressToAdd = convertToHabitUnit(minutes, selectedHabit.unit, false);
+              if (progressToAdd <= 0) return;
+              const result = await addHabitProgress(
+                selectedHabit.id,
+                progressToAdd,
+                selectedHabit.goal
+              );
 
-      // Show completion message if habit was just completed
-      if (result?.wasCompleted) {
-        Alert.alert(
-          '🎉 Habit Completed!',
-          `Great job! You've completed "${selectedHabit.name}" for today!`,
-          [{ text: 'Awesome!', style: 'default' }]
-        );
-      } else if (result) {
-        // Show progress update
-        Alert.alert(
-          '✅ Progress Updated',
-          `${selectedHabit.name}: ${result.newProgress}/${selectedHabit.goal} ${selectedHabit.unit}`,
-          [{ text: 'Keep Going!', style: 'default' }]
-        );
-      }
+              if (result?.wasCompleted) {
+                Alert.alert(
+                  '🎉 Habit Completed!',
+                  `Great job! You've completed "${selectedHabit.name}" for today!`,
+                  [{ text: 'Awesome!', style: 'default' }]
+                );
+              } else if (result) {
+                Alert.alert(
+                  '✅ Progress Updated',
+                  `${selectedHabit.name}: ${result.newProgress}/${selectedHabit.goal} ${selectedHabit.unit}`,
+                  [{ text: 'Keep Going!', style: 'default' }]
+                );
+              }
+            },
+          },
+        ]
+      );
     }
 
     // Automatically switch to rest mode
@@ -84,89 +156,121 @@ export default function FocusScreen() {
   };
 
   // Convert timer minutes to habit's unit
-  const convertToHabitUnit = (minutes, unit) => {
+  const convertToHabitUnit = (minutes, unit, isPartial = false) => {
     switch (unit) {
-      case 'hour':
-        return minutes / 60; // Convert minutes to hours
+      case 'hour': {
+        const hours = minutes / 60;
+        return isPartial ? Math.floor(hours) : Math.round(hours);
+      }
       case 'min':
-        return minutes; // Already in minutes
+        return isPartial ? Math.floor(minutes) : Math.round(minutes);
       default:
-        return 1; // For other units, just count as 1
+        return 1;
     }
   };
 
-  const currentDuration = isRestMode ? restDuration : timerDuration;
+  const getHabitDurationMinutes = () => {
+    if (!selectedHabit || selectedHabit.id === 'general') return timerDuration;
+    const { progress } = getHabitProgress(selectedHabit.id);
+    const remainingGoal = Math.max(0, Number(selectedHabit.goal) - (Number(progress) || 0));
+    if (selectedHabit.unit === 'min') {
+      return Math.max(1, remainingGoal || Number(selectedHabit.goal) || timerDuration);
+    }
+    if (selectedHabit.unit === 'hour') {
+      const remainingMinutes = remainingGoal * 60;
+      const fallbackMinutes = (Number(selectedHabit.goal) || 1) * 60;
+      return Math.max(1, remainingMinutes || fallbackMinutes);
+    }
+    return timerDuration;
+  };
+
+  const currentDuration = isRestMode ? restDuration : getHabitDurationMinutes();
   const currentTitle = isRestMode ? 'Rest Time' : (selectedHabit?.name || 'Focus Session');
+  const extrasOpacity = lockUiAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
+  const extrasTranslateY = lockUiAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 12],
+  });
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Compact Header */}
-      <View style={styles.header}>
-        <View style={[styles.logo, { backgroundColor: colors.primary }]}>
-          <Ionicons name="timer" size={18} color={colors.background} />
-        </View>
-        <Text style={[styles.appName, { color: colors.textPrimary }]}>Focus</Text>
-      </View>
-
-      {/* Mode Switcher - Compact */}
-      <View style={styles.modeSwitcher}>
-        <TouchableOpacity
-          style={[
-            styles.modeButton,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-            !isRestMode && { backgroundColor: colors.primary, borderColor: colors.primary }
-          ]}
-          onPress={() => setIsRestMode(false)}
+      {!hideExtras && (
+        <Animated.View
+          style={{ opacity: extrasOpacity, transform: [{ translateY: extrasTranslateY }] }}
+          pointerEvents={isTimerLocked ? 'none' : 'auto'}
         >
-          <Ionicons 
-            name="fitness" 
-            size={18} 
-            color={!isRestMode ? colors.background : colors.textSecondary} 
-          />
-          <Text style={[
-            styles.modeText,
-            { color: colors.textSecondary },
-            !isRestMode && { color: colors.background, fontWeight: '600' }
-          ]}>
-            Focus
-          </Text>
-        </TouchableOpacity>
+          {/* Compact Header */}
+          <View style={styles.header}>
+            <View style={[styles.logo, { backgroundColor: colors.primary }]}>
+              <Ionicons name="timer" size={18} color={colors.background} />
+            </View>
+            <Text style={[styles.appName, { color: colors.textPrimary }]}>Focus</Text>
+          </View>
 
-        <TouchableOpacity
-          style={[
-            styles.modeButton,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-            isRestMode && { backgroundColor: colors.success, borderColor: colors.success }
-          ]}
-          onPress={() => setIsRestMode(true)}
-        >
-          <Ionicons 
-            name="cafe" 
-            size={18} 
-            color={isRestMode ? colors.background : colors.textSecondary} 
-          />
-          <Text style={[
-            styles.modeText,
-            { color: colors.textSecondary },
-            isRestMode && { color: colors.background, fontWeight: '600' }
-          ]}>
-            Rest
-          </Text>
-        </TouchableOpacity>
-      </View>
+          {/* Mode Switcher - Compact */}
+          <View style={styles.modeSwitcher}>
+            <TouchableOpacity
+              style={[
+                styles.modeButton,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+                !isRestMode && { backgroundColor: colors.primary, borderColor: colors.primary }
+              ]}
+              onPress={() => setIsRestMode(false)}
+            >
+              <Ionicons 
+                name="fitness" 
+                size={18} 
+                color={!isRestMode ? colors.background : colors.textSecondary} 
+              />
+              <Text style={[
+                styles.modeText,
+                { color: colors.textSecondary },
+                !isRestMode && { color: colors.background, fontWeight: '600' }
+              ]}>
+                Focus
+              </Text>
+            </TouchableOpacity>
 
-      {/* Habit Selector - Only for Focus mode - More Compact */}
-      {!isRestMode && (
-        <TouchableOpacity
-          style={[styles.habitSelector, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          onPress={() => setShowHabitSelector(true)}
-        >
-          <Text style={styles.habitIcon}>{selectedHabit?.icon}</Text>
-          <Text style={[styles.habitText, { color: colors.textPrimary }]}>
-            {selectedHabit?.name}
-          </Text>
-          <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.modeButton,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+                isRestMode && { backgroundColor: colors.success, borderColor: colors.success }
+              ]}
+              onPress={() => setIsRestMode(true)}
+            >
+              <Ionicons 
+                name="cafe" 
+                size={18} 
+                color={isRestMode ? colors.background : colors.textSecondary} 
+              />
+              <Text style={[
+                styles.modeText,
+                { color: colors.textSecondary },
+                isRestMode && { color: colors.background, fontWeight: '600' }
+              ]}>
+                Rest
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Habit Selector - Only for Focus mode - More Compact */}
+          {!isRestMode && (
+            <TouchableOpacity
+              style={[styles.habitSelector, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              onPress={() => setShowHabitSelector(true)}
+            >
+              <Text style={styles.habitIcon}>{selectedHabit?.icon}</Text>
+              <Text style={[styles.habitText, { color: colors.textPrimary }]}>
+                {selectedHabit?.name}
+              </Text>
+              <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </Animated.View>
       )}
 
       {/* Timer Component - Slightly smaller */}
@@ -175,24 +279,40 @@ export default function FocusScreen() {
           key={`${isRestMode ? 'rest' : 'focus'}-${currentDuration}`}
           initialMinutes={currentDuration}
           onComplete={(mins) => handleTimerComplete(mins, isRestMode)}
+          onStop={(mins) => {
+            if (isRestMode) return;
+            if (!selectedHabit || selectedHabit.id === 'general') return;
+            if (mins <= 0) return;
+            const progressToAdd = convertToHabitUnit(mins, selectedHabit.unit, true);
+            if (progressToAdd <= 0) return;
+            addHabitProgress(selectedHabit.id, progressToAdd, selectedHabit.goal);
+          }}
           habitName={currentTitle}
           allowEdit={true}
           isRestMode={isRestMode}
           compact={true}
+          onLockChange={setIsTimerLocked}
         />
       </View>
 
       {/* Quick Tips - Very Compact */}
-      <View style={[styles.tipsRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <View style={styles.tip}>
-          <Ionicons name="hand-left" size={16} color={colors.warning} />
-          <Text style={[styles.tipText, { color: colors.textSecondary }]}>Tap time to edit</Text>
-        </View>
-        <View style={styles.tip}>
-          <Ionicons name="trophy" size={16} color={colors.primary} />
-          <Text style={[styles.tipText, { color: colors.textSecondary }]}>5pts / 25min</Text>
-        </View>
-      </View>
+      {!hideExtras && (
+        <Animated.View
+          style={{ opacity: extrasOpacity, transform: [{ translateY: extrasTranslateY }] }}
+          pointerEvents={isTimerLocked ? 'none' : 'auto'}
+        >
+          <View style={[styles.tipsRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.tip}>
+              <Ionicons name="hand-left" size={16} color={colors.warning} />
+              <Text style={[styles.tipText, { color: colors.textSecondary }]}>Tap time to edit</Text>
+            </View>
+            <View style={styles.tip}>
+              <Ionicons name="trophy" size={16} color={colors.primary} />
+              <Text style={[styles.tipText, { color: colors.textSecondary }]}>5pts / 25min</Text>
+            </View>
+          </View>
+        </Animated.View>
+      )}
 
       {/* Habit Selector Modal */}
       <Modal

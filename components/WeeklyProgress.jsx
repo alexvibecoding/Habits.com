@@ -27,7 +27,7 @@ const WeeklyProgress = ({ habits, logs, onDatePress }) => {
     
     if (habits.length === 0) return 0;
     
-    const completedCount = habits.filter(habit => dayLogs[habit.id]).length;
+    const completedCount = habits.filter(habit => dayLogs[habit.id]?.completed).length;
     return completedCount / habits.length;
   };
 

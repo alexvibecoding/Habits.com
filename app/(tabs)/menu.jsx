@@ -36,7 +36,8 @@ export default function MenuScreen() {
             try {
               await signOut();
               router.replace('/');
-            } catch (error) {
+            } catch (_error) {
+              console.error('Sign out error:', _error);
               Alert.alert('Error', 'Failed to sign out');
             }
           }
@@ -162,7 +163,7 @@ export default function MenuScreen() {
             <MenuItem 
               icon="notifications-outline" 
               label="Notifications" 
-              onPress={() => {}}
+              onPress={() => router.push('/notifications')}
             />
             <MenuItem 
               icon="color-palette-outline" 

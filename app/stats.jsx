@@ -14,7 +14,7 @@ import { useTheme } from '../context/ThemeContext';
 export default function StatsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { habits, getHabitStreak } = useApp();
+  const { habits } = useApp();
 
   const handleEditHabit = (habitId) => {
     router.push(`/habit/${habitId}`);
@@ -57,7 +57,6 @@ export default function StatsScreen() {
         ) : (
           <View style={styles.habitsList}>
             {habits.map((habit) => {
-              const streak = getHabitStreak(habit.id);
               return (
                 <TouchableOpacity
                   key={habit.id}

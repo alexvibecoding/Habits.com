@@ -10,6 +10,7 @@ const HabitCard = ({
   streak = 0, 
   onToggle, 
   onPress,
+  onLongPress,
   showEdit = false,
   onEdit 
 }) => {
@@ -19,11 +20,13 @@ const HabitCard = ({
   // Calculate progress percentage
   const progressPercentage = habit.goal > 0 ? (progress / habit.goal) * 100 : 0;
   const hasProgress = progress > 0 && progress < habit.goal;
+  const remaining = Math.max(0, habit.goal - progress);
 
   return (
     <TouchableOpacity 
       style={[styles.container, { backgroundColor: colors.surface, borderColor: colors.border }]} 
       onPress={onPress}
+      onLongPress={onLongPress}
       activeOpacity={0.7}
     >
       <TouchableOpacity 
@@ -55,7 +58,7 @@ const HabitCard = ({
         {hasProgress ? (
           <View style={styles.progressRow}>
             <Text style={[styles.progressText, { color: habitColor }]}>
-              {progress.toFixed(progress % 1 === 0 ? 0 : 1)}/{habit.goal} {habit.unit}
+              {remaining.toFixed(remaining % 1 === 0 ? 0 : 1)} {habit.unit} left
             </Text>
             <View style={[styles.progressBar, { backgroundColor: colors.surfaceLighter }]}>
               <View 

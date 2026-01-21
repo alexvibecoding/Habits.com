@@ -9,7 +9,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
-import ThemeColors from '../constants/Colors';
+import themeColors from '../constants/Colors';
 import { useTheme } from '../context/ThemeContext';
 
 export default function ThemesScreen() {
@@ -28,9 +28,9 @@ export default function ThemesScreen() {
   // Get preview colors
   const getPreviewColors = (themeId) => {
     if (themeId === 'system') {
-      return ThemeColors.dark; // Show dark as preview for system
+      return themeColors.dark; // Show dark as preview for system
     }
-    return ThemeColors[themeId] || ThemeColors.dark;
+    return themeColors[themeId] || themeColors.dark;
   };
 
   return (
@@ -136,7 +136,7 @@ export default function ThemesScreen() {
             • Long press any theme to preview it
           </Text>
           <Text style={[styles.tipsText, { color: colors.textSecondary }]}>
-            • "System" follows your device's dark/light setting
+            • &quot;System&quot; follows your device&apos;s dark/light setting
           </Text>
           <Text style={[styles.tipsText, { color: colors.textSecondary }]}>
             • Dark themes save battery on OLED screens

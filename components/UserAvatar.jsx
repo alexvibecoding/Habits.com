@@ -1,6 +1,6 @@
 // UserAvatar Component - Displays user's custom avatar
 import { Ionicons } from '@expo/vector-icons';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 
 const UserAvatar = ({ 
@@ -65,9 +65,5 @@ const UserAvatar = ({
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  // Styles are defined inline above
-});
 
 export default UserAvatar;

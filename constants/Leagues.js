@@ -3,28 +3,28 @@
 
 export const Leagues = [
   // TIER 1 (1-10)
-  { id: 1, name: 'Seedling', icon: '🌱', color: '#22C55E', minPoints: 0 },
-  { id: 2, name: 'Sprout', icon: '🌿', color: '#34D399', minPoints: 1000 },
-  { id: 3, name: 'Sapling', icon: '🪴', color: '#10B981', minPoints: 2000 },
-  { id: 4, name: 'Tree', icon: '🌳', color: '#059669', minPoints: 3000 },
-  { id: 5, name: 'Forest', icon: '🌲', color: '#047857', minPoints: 4000 },
-  { id: 6, name: 'Hill', icon: '⛰️', color: '#78716C', minPoints: 5000 },
-  { id: 7, name: 'Mountain', icon: '🏔️', color: '#A8A29E', minPoints: 6000 },
-  { id: 8, name: 'Volcano', icon: '🌋', color: '#EF4444', minPoints: 7000 },
-  { id: 9, name: 'Sky', icon: '☁️', color: '#38BDF8', minPoints: 8000 },
-  { id: 10, name: 'Star', icon: '⭐', color: '#FBBF24', minPoints: 9000 },
+  { id: 1, name: 'Recruit', icon: '🛡️', color: '#22C55E', minPoints: 0 },
+  { id: 2, name: 'Fighter', icon: '⚔️', color: '#34D399', minPoints: 1000 },
+  { id: 3, name: 'Warrior', icon: '🗡️', color: '#10B981', minPoints: 2000 },
+  { id: 4, name: 'Vanguard', icon: '🛡️', color: '#059669', minPoints: 3000 },
+  { id: 5, name: 'Guardian', icon: '🪓', color: '#047857', minPoints: 4000 },
+  { id: 6, name: 'Knight', icon: '🐎', color: '#78716C', minPoints: 5000 },
+  { id: 7, name: 'Champion', icon: '🥇', color: '#A8A29E', minPoints: 6000 },
+  { id: 8, name: 'Warlord', icon: '🪖', color: '#EF4444', minPoints: 7000 },
+  { id: 9, name: 'Berserker', icon: '🔥', color: '#38BDF8', minPoints: 8000 },
+  { id: 10, name: 'Gladiator', icon: '🦁', color: '#FBBF24', minPoints: 9000 },
   
   // TIER 2 (11-20)
-  { id: 11, name: 'Moon', icon: '🌙', color: '#CBD5E1', minPoints: 10000 },
-  { id: 12, name: 'Sun', icon: '☀️', color: '#FCD34D', minPoints: 11000 },
-  { id: 13, name: 'Planet', icon: '🪐', color: '#C084FC', minPoints: 12000 },
-  { id: 14, name: 'Galaxy', icon: '🌌', color: '#818CF8', minPoints: 13000 },
-  { id: 15, name: 'Rocket', icon: '🚀', color: '#F472B6', minPoints: 14000 },
-  { id: 16, name: 'Explorer', icon: '🛸', color: '#2DD4BF', minPoints: 15000 },
-  { id: 17, name: 'Cosmic', icon: '💫', color: '#A78BFA', minPoints: 16000 },
-  { id: 18, name: 'Titan', icon: '🔱', color: '#60A5FA', minPoints: 17000 },
-  { id: 19, name: 'Legend', icon: '👑', color: '#FBBF24', minPoints: 18000 },
-  { id: 20, name: 'Immortal', icon: '💎', color: '#22D3EE', minPoints: 19000 },
+  { id: 11, name: 'Sentinel', icon: '🧱', color: '#CBD5E1', minPoints: 10000 },
+  { id: 12, name: 'Ranger', icon: '🏹', color: '#FCD34D', minPoints: 11000 },
+  { id: 13, name: 'Duelist', icon: '🤺', color: '#C084FC', minPoints: 12000 },
+  { id: 14, name: 'Slayer', icon: '💀', color: '#818CF8', minPoints: 13000 },
+  { id: 15, name: 'Conqueror', icon: '🏰', color: '#F472B6', minPoints: 14000 },
+  { id: 16, name: 'Commander', icon: '🎖️', color: '#2DD4BF', minPoints: 15000 },
+  { id: 17, name: 'Warlord', icon: '🗡️', color: '#A78BFA', minPoints: 16000 },
+  { id: 18, name: 'Legendary', icon: '🐉', color: '#60A5FA', minPoints: 17000 },
+  { id: 19, name: 'Mythic', icon: '👑', color: '#FBBF24', minPoints: 18000 },
+  { id: 20, name: 'Immortal', icon: '♾️', color: '#22D3EE', minPoints: 19000 },
 ];
 
 // Points system

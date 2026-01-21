@@ -71,9 +71,9 @@ export default function HabitDetailScreen() {
     );
   }
 
-  const streak = calculateStreak(logs, id);
+  const streak = calculateStreak(logs, habit);
   const currentRange = TIME_RANGES.find(r => r.id === selectedRange);
-  const completionRate = calculateCompletionRate(logs, id, currentRange.days);
+  const completionRate = calculateCompletionRate(logs, habit, currentRange.days);
 
   const generateCalendarData = () => {
     const today = new Date();
@@ -90,7 +90,7 @@ export default function HabitDetailScreen() {
     for (let day = 1; day <= daysInMonth; day++) {
       const date = new Date(year, month, day);
       const dateString = date.toISOString().split('T')[0];
-      const completed = logs[dateString]?.[id] || false;
+      const completed = logs[dateString]?.[id]?.completed || false;
       const isToday = dateString === today.toISOString().split('T')[0];
       const isFuture = date > today;
       days.push({ day, completed, isToday, isFuture });
@@ -334,7 +334,11 @@ export default function HabitDetailScreen() {
               <ProgressBar progress={completionRate / 100} height={8} color={habit.color || colors.primary} />
             </View>
 
-            <View style={[styles.calendarCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <TouchableOpacity
+              style={[styles.calendarCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              onPress={() => router.push(`/habit-history/${habit.id}`)}
+              activeOpacity={0.8}
+            >
               <Text style={[styles.calendarTitle, { color: colors.textPrimary }]}>{monthName}</Text>
               <View style={styles.weekDays}>
                 {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, i) => (
@@ -364,7 +368,7 @@ export default function HabitDetailScreen() {
                   </View>
                 ))}
               </View>
-            </View>
+            </TouchableOpacity>
 
             <View style={[styles.goalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.goalTitle, { color: colors.textSecondary }]}>Daily Goal</Text>

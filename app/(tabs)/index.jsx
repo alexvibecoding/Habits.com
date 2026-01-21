@@ -17,6 +17,7 @@ import WeeklyProgress from '../../components/WeeklyProgress';
 import { getLeagueByPoints, getLevelInLeague, getProgressToNextLevel } from '../../constants/Leagues';
 import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
+import { isHabitScheduledOnDate } from '../../utils/frequency';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -32,13 +33,17 @@ export default function HomeScreen() {
   } = useApp();
   const [refreshing, setRefreshing] = React.useState(false);
 
+  const isHabitScheduledToday = (habit) => isHabitScheduledOnDate(habit, new Date());
+
   const points = user?.points || 0;
   const league = getLeagueByPoints(points);
   const level = getLevelInLeague(points);
   const progress = getProgressToNextLevel(points);
 
-  const todayHabits = habits.filter(h => !isHabitCompletedToday(h.id));
-  const completedHabits = habits.filter(h => isHabitCompletedToday(h.id));
+  const scheduledHabits = habits.filter(isHabitScheduledToday);
+  const todayHabits = scheduledHabits.filter(h => !isHabitCompletedToday(h.id));
+  const completedHabits = scheduledHabits.filter(h => isHabitCompletedToday(h.id));
+  const orderedHabits = [...todayHabits, ...completedHabits];
 
   const onRefresh = React.useCallback(() => {
     setRefreshing(true);
@@ -54,8 +59,7 @@ export default function HomeScreen() {
   };
 
   const handleDatePress = (date) => {
-    // Optional: Navigate to a specific date view or show details
-    console.log('Date pressed:', date);
+    router.push('/history');
   };
 
   return (
@@ -82,10 +86,9 @@ export default function HomeScreen() {
           </View>
         </TouchableOpacity>
 
-        <View style={styles.logoContainer}>
-          <View style={[styles.logo, { backgroundColor: colors.primary }]}>
-            <Ionicons name="checkmark" size={18} color={colors.background} />
-          </View>
+        <View style={styles.pointsPill}>
+          <Text style={[styles.pointsPillLabel, { color: colors.textSecondary }]}>Points</Text>
+          <Text style={[styles.pointsPillValue, { color: colors.textPrimary }]}>{points}</Text>
         </View>
       </View>
 
@@ -107,14 +110,9 @@ export default function HomeScreen() {
           onDatePress={handleDatePress}
         />
 
-        {/* Today Section */}
+        {/* Habits List */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Today</Text>
-            <Text style={[styles.sectionCount, { color: colors.textSecondary }]}>{todayHabits.length} remaining</Text>
-          </View>
-
-          {todayHabits.length === 0 && completedHabits.length === 0 && (
+          {habits.length === 0 && (
             <View style={styles.emptyState}>
               <Ionicons name="add-circle-outline" size={48} color={colors.textMuted} />
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No habits yet</Text>
@@ -122,68 +120,32 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {todayHabits.length === 0 && completedHabits.length > 0 && (
-            <View style={[styles.allDone, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={styles.allDoneEmoji}>🎉</Text>
-              <Text style={[styles.allDoneText, { color: colors.success }]}>All done for today!</Text>
+          {habits.length > 0 && scheduledHabits.length === 0 && (
+            <View style={styles.emptyState}>
+              <Ionicons name="calendar-outline" size={48} color={colors.textMuted} />
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No habits scheduled today</Text>
+              <Text style={[styles.emptySubtext, { color: colors.textMuted }]}>Enjoy the break or add a new one</Text>
             </View>
           )}
 
-          {todayHabits.map((habit) => {
+          {orderedHabits.map((habit) => {
             const { progress } = getHabitProgress(habit.id);
+            const completed = isHabitCompletedToday(habit.id);
             return (
               <HabitCard
                 key={habit.id}
                 habit={habit}
-                completed={false}
+                completed={completed}
                 progress={progress}
                 streak={getHabitStreak(habit.id)}
                 onToggle={() => handleToggle(habit.id)}
-                onPress={() => handleHabitPress(habit.id)}
+                onPress={() => handleToggle(habit.id)}
+                onLongPress={() => handleHabitPress(habit.id)}
               />
             );
           })}
         </View>
 
-        {/* Completed Section */}
-        {completedHabits.length > 0 && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Completed</Text>
-              <Text style={[styles.sectionCount, { color: colors.textSecondary }]}>{completedHabits.length} done</Text>
-            </View>
-
-            {completedHabits.map((habit) => {
-              const { progress } = getHabitProgress(habit.id);
-              return (
-                <HabitCard
-                  key={habit.id}
-                  habit={habit}
-                  completed={true}
-                  progress={progress}
-                  streak={getHabitStreak(habit.id)}
-                  onToggle={() => handleToggle(habit.id)}
-                  onPress={() => handleHabitPress(habit.id)}
-                />
-              );
-            })}
-          </View>
-        )}
-
-        {/* Points Card */}
-        <TouchableOpacity 
-          style={[styles.pointsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          onPress={() => router.push('/leagues')}
-        >
-          <View style={styles.pointsLeft}>
-            <Text style={[styles.pointsLabel, { color: colors.textSecondary }]}>Total Points</Text>
-            <Text style={[styles.pointsValue, { color: colors.primary }]}>{points}</Text>
-          </View>
-          <View style={styles.pointsRight}>
-            <Text style={[styles.leagueBadge, { color: colors.textPrimary }]}>{league.icon} {league.name}</Text>
-            <Text style={[styles.levelBadge, { color: colors.textSecondary }]}>Level {level}</Text>
-          </View>
-        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -229,15 +191,21 @@ const styles = StyleSheet.create({
   leagueProgress: {
     width: '100%',
   },
-  logoContainer: {
-    padding: 4,
-  },
-  logo: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+  pointsPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pointsPillLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  pointsPillValue: {
+    fontSize: 16,
+    fontWeight: '700',
   },
   content: {
     flex: 1,
@@ -248,19 +216,6 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 24,
     paddingHorizontal: 20,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  sectionCount: {
-    fontSize: 14,
   },
   emptyState: {
     alignItems: 'center',
@@ -274,48 +229,5 @@ const styles = StyleSheet.create({
   emptySubtext: {
     fontSize: 14,
     marginTop: 4,
-  },
-  allDone: {
-    alignItems: 'center',
-    paddingVertical: 30,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  allDoneEmoji: {
-    fontSize: 40,
-    marginBottom: 8,
-  },
-  allDoneText: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  pointsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginHorizontal: 20,
-  },
-  pointsLeft: {},
-  pointsLabel: {
-    fontSize: 13,
-    marginBottom: 4,
-  },
-  pointsValue: {
-    fontSize: 28,
-    fontWeight: '700',
-  },
-  pointsRight: {
-    alignItems: 'flex-end',
-  },
-  leagueBadge: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  levelBadge: {
-    fontSize: 13,
   },
 });

@@ -1,7 +1,7 @@
 // Leagues Screen - Vertical Layout with Straight Connections
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
   ScrollView,
@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Leagues, { getLeagueByPoints, getTotalLevel } from '../constants/Leagues';
+import leaguesData, { getLeagueByPoints, getTotalLevel } from '../constants/Leagues';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -24,28 +24,18 @@ export default function LeaguesScreen() {
   const currentLevel = getTotalLevel(points);
   const currentLeague = getLeagueByPoints(points);
 
-  useEffect(() => {
-    // Auto-scroll to current level (vertical)
-    setTimeout(() => {
-      const currentIndex = levels.findIndex(l => l.isCurrent);
-      if (currentIndex !== -1 && scrollRef.current) {
-        scrollRef.current.scrollTo({ y: currentIndex * 140, animated: true });
-      }
-    }, 500);
-  }, []);
-
-  const generateLevels = () => {
-    const levels = [];
+  const levels = useMemo(() => {
+    const generatedLevels = [];
     for (let i = 0; i < 200; i++) {
       const leagueIndex = Math.floor(i / 10);
       const levelInLeague = (i % 10) + 1;
-      const league = Leagues[leagueIndex];
+      const league = leaguesData[leagueIndex];
       const pointsRequired = (i + 1) * 100;
       const isCompleted = pointsRequired <= points;
       const isCurrent = i + 1 === currentLevel;
       const isLocked = !isCompleted && !isCurrent;
       
-      levels.push({
+      generatedLevels.push({
         id: i + 1,
         league,
         levelInLeague,
@@ -56,10 +46,18 @@ export default function LeaguesScreen() {
         isLeagueStart: levelInLeague === 1,
       });
     }
-    return levels.reverse();
-  };
+    return generatedLevels.reverse();
+  }, [points, currentLevel]);
 
-  const levels = generateLevels();
+  useEffect(() => {
+    // Auto-scroll to current level (vertical)
+    setTimeout(() => {
+      const currentIndex = levels.findIndex(l => l.isCurrent);
+      if (currentIndex !== -1 && scrollRef.current) {
+        scrollRef.current.scrollTo({ y: currentIndex * 140, animated: true });
+      }
+    }, 500);
+  }, [levels]);
 
   const renderConnector = (level, index) => {
     if (index >= levels.length - 1) return null;
@@ -98,7 +96,7 @@ export default function LeaguesScreen() {
           ])
         ).start();
       }
-    }, [level.isCurrent]);
+    }, [level.isCurrent, nodeScale]);
 
     return (
       <View style={styles.levelItem}>

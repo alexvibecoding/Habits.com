@@ -1,7 +1,7 @@
 // LeagueNode Component - For the zigzag journey path
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
-import Colors from '../constants/Colors';
+import themeColors from '../constants/Colors';
 
 const LeagueNode = ({ 
   level, 
@@ -45,9 +45,9 @@ const LeagueNode = ({
         isPremiumLocked && styles.nodePremiumLocked,
       ]}>
         {isPremiumLocked ? (
-          <Ionicons name="lock-closed" size={20} color={Colors.textMuted} />
+          <Ionicons name="lock-closed" size={20} color={themeColors.textMuted} />
         ) : isCompleted ? (
-          <Ionicons name="checkmark" size={24} color={Colors.background} />
+          <Ionicons name="checkmark" size={24} color={themeColors.background} />
         ) : (
           <Text style={[
             styles.levelText,
@@ -86,13 +86,13 @@ const styles = StyleSheet.create({
   leagueBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
+    backgroundColor: themeColors.surface,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: themeColors.border,
   },
   leagueIcon: {
     fontSize: 20,
@@ -101,62 +101,62 @@ const styles = StyleSheet.create({
   leagueName: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: themeColors.textPrimary,
   },
   node: {
     width: 56,
     height: 56,
     borderRadius: 12,
-    backgroundColor: Colors.surface,
+    backgroundColor: themeColors.surface,
     borderWidth: 2,
-    borderColor: Colors.border,
+    borderColor: themeColors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nodeCompleted: {
-    backgroundColor: Colors.success,
-    borderColor: Colors.success,
+    backgroundColor: themeColors.success,
+    borderColor: themeColors.success,
   },
   nodeCurrent: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primaryLight,
+    backgroundColor: themeColors.primary,
+    borderColor: themeColors.primaryLight,
     borderWidth: 3,
   },
   nodeLocked: {
-    backgroundColor: Colors.surfaceLight,
-    borderColor: Colors.border,
+    backgroundColor: themeColors.surfaceLight,
+    borderColor: themeColors.border,
   },
   nodePremiumLocked: {
-    backgroundColor: Colors.surfaceLight,
-    borderColor: Colors.border,
+    backgroundColor: themeColors.surfaceLight,
+    borderColor: themeColors.border,
     borderStyle: 'dashed',
   },
   levelText: {
     fontSize: 20,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: themeColors.textPrimary,
   },
   levelTextCurrent: {
-    color: Colors.background,
+    color: themeColors.background,
   },
   levelTextLocked: {
-    color: Colors.textMuted,
+    color: themeColors.textMuted,
   },
   pointsText: {
     marginTop: 6,
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: themeColors.textSecondary,
   },
   pointsCompleted: {
-    color: Colors.success,
+    color: themeColors.success,
   },
   pointsLocked: {
-    color: Colors.textMuted,
+    color: themeColors.textMuted,
   },
   currentIndicator: {
     marginTop: 6,
-    backgroundColor: Colors.primary,
+    backgroundColor: themeColors.primary,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   currentText: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.background,
+    color: themeColors.background,
   },
 });
 

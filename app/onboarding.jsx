@@ -16,6 +16,8 @@ import {
 import { habitColors } from '../constants/Colors';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { supabase } from '../lib/supabase';
+import { clearAllData } from '../utils/storage';
 
 const QUESTIONS = [
   {
@@ -178,6 +180,30 @@ export default function OnboardingScreen() {
     }
   };
 
+  const handleResetApp = () => {
+    Alert.alert(
+      'Reset App Data',
+      'This will clear local data and sign you out. Continue?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await supabase.auth.signOut();
+              await clearAllData();
+              router.replace('/signin');
+            } catch (error) {
+              console.error('Reset app error:', error);
+              Alert.alert('Error', 'Failed to reset app data');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <KeyboardAvoidingView 
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -214,14 +240,19 @@ export default function OnboardingScreen() {
 
         {/* Text Input */}
         {currentQuestion.type === 'text' && (
-          <TextInput
-            style={[styles.textInput, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
-            placeholder={currentQuestion.placeholder}
-            placeholderTextColor={colors.textMuted}
-            value={answers[currentQuestion.id]}
-            onChangeText={handleTextChange}
-            autoFocus
-          />
+          <View>
+            <TextInput
+              style={[styles.textInput, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
+              placeholder={currentQuestion.placeholder}
+              placeholderTextColor={colors.textMuted}
+              value={answers[currentQuestion.id]}
+              onChangeText={handleTextChange}
+              autoFocus
+            />
+            <TouchableOpacity style={styles.resetLink} onPress={handleResetApp}>
+              <Text style={[styles.resetLinkText, { color: colors.textMuted }]}>Reset local data</Text>
+            </TouchableOpacity>
+          </View>
         )}
 
         {/* Single Select */}
@@ -388,6 +419,14 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     fontSize: 18,
     marginTop: 16,
+  },
+  resetLink: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+  },
+  resetLinkText: {
+    fontSize: 12,
+    textDecorationLine: 'underline',
   },
   optionsContainer: {
     marginTop: 16,
